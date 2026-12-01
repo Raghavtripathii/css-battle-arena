@@ -3,7 +3,7 @@
 
 import { useMemo } from 'react'
 import { motion } from 'framer-motion'
-import { LEVELS } from '../data/levels'
+import { LEVELS } from '../data/allLevels'
 import { isLevelCompleted, getPersonalBest } from '../lib/storage'
 import { useIsMobile } from '../hooks/useViewport'
 
