@@ -1,9 +1,11 @@
+
 import { useReducer } from 'react'
 import type { GameState, GameAction } from '../types'
-import { LEVELS } from '../data/levels'
+import { LEVELS } from '../data/allLevels'
 import { safeGet, safeSet } from '../lib/storage'
+import { recordDailyCompletion } from '../lib/daily'
 
-const initialState: GameState = {
+export const initialState: GameState = {
   screen:         'home',
   currentLevelId: null,
   score:          0,
@@ -12,8 +14,8 @@ const initialState: GameState = {
   isTimerRunning: false,
 }
 
-// pure function — never mutates state directly
-function gameReducer(state: GameState, action: GameAction): GameState {
+// never mutates state directly (it does write progress to localStorage)
+export function gameReducer(state: GameState, action: GameAction): GameState {
   switch (action.type) {
 
     case 'GO_HOME':
@@ -62,6 +64,8 @@ function gameReducer(state: GameState, action: GameAction): GameState {
           safeSet(key, String(action.score))
         }
         safeSet(`completed_${state.currentLevelId}`, 'true')
+        // counts toward the daily streak if this is today's daily level
+        recordDailyCompletion(level.id, LEVELS)
       }
 
       return {
