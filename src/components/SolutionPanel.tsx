@@ -4,8 +4,10 @@ import { useScoreAnimation } from '../hooks/useScoreAnimation'
 import Confetti from './Confetti'
 import Button from './Button'
 import { useIsMobile } from '../hooks/useViewport'
+import { buildShareText, shareResult } from '../lib/share'
 
 interface Props {
+  levelId:      number
   targetCSS:    string
   userCSS:      string
   score:        number
@@ -13,6 +15,8 @@ interface Props {
   hasNextLevel: boolean
   onNext:       () => void
   onRetry:      () => void
+  isDaily?:     boolean   // this level is today's daily challenge
+  dailyStreak?: number    // current daily streak in days (0 = none)
 }
 
 const RING_RADIUS = 78
@@ -109,7 +113,38 @@ function CopyButton({ text }: { text: string }) {
   )
 }
 
+function ShareButton({ text }: { text: string }) {
+  const [status, setStatus] = useState<'idle' | 'copied' | 'shared' | 'failed'>('idle')
+
+  async function handleShare() {
+    const outcome = await shareResult(text, window.location.origin)
+    if (outcome === 'cancelled') return
+    setStatus(outcome)
+    setTimeout(() => setStatus('idle'), 2000)
+  }
+
+  const label =
+    status === 'copied' ? 'Copied to clipboard ✓' :
+    status === 'shared' ? 'Shared ✓' :
+    status === 'failed' ? "Couldn't copy — try again" :
+    'Share my score'
+
+  return (
+    <button
+      onClick={handleShare}
+      style={{
+        fontSize: 13, fontWeight: 600, color: status === 'idle' ? '#a78bfa' : '#34d399',
+        background: 'transparent', border: 'none', cursor: 'pointer', fontFamily: 'inherit',
+        padding: '6px 12px',
+      }}
+    >
+      {status === 'idle' && <span aria-hidden="true">↗ </span>}{label}
+    </button>
+  )
+}
+
 export default function SolutionPanel({
+  levelId,
   targetCSS,
   userCSS,
   score,
@@ -117,6 +152,8 @@ export default function SolutionPanel({
   hasNextLevel,
   onNext,
   onRetry,
+  isDaily = false,
+  dailyStreak = 0,
 }: Props) {
   const isMobile = useIsMobile()
   const [showSolution, setShowSolution] = useState(false)
@@ -132,6 +169,7 @@ export default function SolutionPanel({
     : `You matched ${score}% of the target.`
 
   const diff = useMemo(() => buildDiff(userCSS, targetCSS), [userCSS, targetCSS])
+  const shareText = buildShareText({ levelId, title: levelTitle, score, daily: isDaily })
 
   return (
     <div style={{
@@ -178,7 +216,17 @@ export default function SolutionPanel({
         <h1 style={{ fontSize: isMobile ? 26 : 32, fontWeight: 800, letterSpacing: '-0.01em', marginBottom: 8 }}>{levelTitle}</h1>
         <div style={{ color: '#6a6a7e', fontSize: 15, marginBottom: isMobile ? 28 : 36 }}>{subtitle}</div>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: isMobile ? 12 : 20, justifyContent: 'center', marginBottom: isMobile ? 36 : 56 }}>
+        {isDaily && dailyStreak > 0 && (
+          <div style={{
+            marginTop: isMobile ? -14 : -18, marginBottom: isMobile ? 24 : 30,
+            padding: '6px 14px', borderRadius: 999, fontSize: 12, fontWeight: 700,
+            background: 'rgba(251,191,36,0.12)', color: '#fbbf24',
+          }}>
+            🔥 Daily challenge complete · {dailyStreak} day{dailyStreak === 1 ? '' : 's'} in a row
+          </div>
+        )}
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: isMobile ? 12 : 20, justifyContent: 'center', marginBottom: isMobile ? 12 : 16 }}>
           <Button variant="primary" onClick={onNext}>
             {hasNextLevel ? (
               <>Next level <span aria-hidden="true">→</span></>
@@ -189,6 +237,10 @@ export default function SolutionPanel({
           <Button variant="secondary" onClick={onRetry}>
             {isPerfect ? 'Try to beat 100%' : 'Beat my score'}
           </Button>
+        </div>
+
+        <div style={{ marginBottom: isMobile ? 28 : 40 }}>
+          <ShareButton text={shareText} />
         </div>
 
         {/* Inspector — literal copy of the mockup's card, with real diff ticks */}
