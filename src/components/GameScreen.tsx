@@ -7,7 +7,7 @@ import { oneDark } from '@codemirror/theme-one-dark'
 import { motion } from 'framer-motion'
 
 import type { GameState, GameAction, Level } from '../types'
-import { LEVELS } from '../data/levels'
+import { LEVELS } from '../data/allLevels'
 import { compareCanvases } from '../lib/scoring'
 import { useViewportWidth, MOBILE_MAX_WIDTH } from '../hooks/useViewport'
 import { BUTTON_BASE, BUTTON_VARIANTS, PRIMARY_STYLE } from './buttonStyles'
@@ -24,6 +24,7 @@ const DIFFICULTY_COLORS: Record<string, string> = {
   easy:   '#34d399',
   medium: '#fbbf24',
   hard:   '#f87171',
+  expert: '#c084fc',
 }
 
 function buildDoc(html: string, userCSS: string): string {
