@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState, useEffect } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useGameReducer } from './hooks/useGameReducer'
 import { useScoreAnimation } from './hooks/useScoreAnimation'
@@ -8,8 +8,9 @@ import ProgressStats from './components/ProgressStats'
 import ErrorBoundary from './components/ErrorBoundary'
 import Button from './components/Button'
 import { BUTTON_BASE, BUTTON_VARIANTS, PRIMARY_STYLE, SECONDARY_STYLE } from './components/buttonStyles'
-import { LEVELS } from './data/levels'
+import { LEVELS } from './data/allLevels'
 import { isLevelCompleted, getPersonalBest, clearAllProgress } from './lib/storage'
+import { getDailyLevelId, isDailyDone, getDailyStreak, resetDaily } from './lib/daily'
 import { useIsMobile } from './hooks/useViewport'
 import type { GameAction } from './types'
 
@@ -26,6 +27,7 @@ const DIFFICULTY_COLORS: Record<string, string> = {
   easy:   '#34d399',
   medium: '#fbbf24',
   hard:   '#f87171',
+  expert: '#c084fc',
 }
 
 export default function App() {
@@ -40,6 +42,7 @@ export default function App() {
     const ok = window.confirm('Reset all progress? This clears completed levels, personal bests and saved code.')
     if (!ok) return
     clearAllProgress(LEVELS.map(l => l.id))
+    resetDaily()
     setProgressVersion(v => v + 1)
   }
 
@@ -115,7 +118,7 @@ export default function App() {
                   <div className="uppercase" style={{ fontSize: 11, color: '#5c5c70', letterSpacing: '0.08em', marginTop: 2 }}>Levels</div>
                 </div>
                 <div className="text-center">
-                  <div className="font-extrabold" style={{ fontSize: 22, color: '#d8d4fb' }}>3</div>
+                  <div className="font-extrabold" style={{ fontSize: 22, color: '#d8d4fb' }}>4</div>
                   <div className="uppercase" style={{ fontSize: 11, color: '#5c5c70', letterSpacing: '0.08em', marginTop: 2 }}>Difficulties</div>
                 </div>
                 <div className="text-center">
@@ -137,7 +140,7 @@ export default function App() {
                   : { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 28 }}>
                   <div>
                     <h2 style={{ fontSize: 26, fontWeight: 800, marginBottom: 4, color: '#f0f0f8' }}>Choose a Level</h2>
-                    <p style={{ color: '#6a6a7e', fontSize: 13 }}>{LEVELS.length} challenges · easy to hard</p>
+                    <p style={{ color: '#6a6a7e', fontSize: 13 }}>{LEVELS.length} challenges · easy to expert</p>
                   </div>
                   <div style={{ display: 'flex', gap: 4, ...(isMobile ? { marginLeft: -14 } : {}) }}>
                     <button onClick={handleResetProgress}
@@ -165,6 +168,8 @@ export default function App() {
 
                 <ProgressStats key={`stats-${progressVersion}`} />
 
+                <DailyCard key={`daily-${progressVersion}`} dispatch={dispatch} />
+
                 <LevelGrid key={`grid-${progressVersion}`} dispatch={dispatch} />
               </div>
             </motion.div>
@@ -179,6 +184,9 @@ export default function App() {
           {state.screen === 'complete' && currentLevel && (
             <motion.div key="complete" {...fade}>
               <SolutionPanel
+                levelId={currentLevel.id}
+                isDaily={currentLevel.id === getDailyLevelId(LEVELS)}
+                dailyStreak={currentLevel.id === getDailyLevelId(LEVELS) && isDailyDone() ? getDailyStreak() : 0}
                 targetCSS={currentLevel.targetCSS}
                 userCSS={state.userCSS}
                 score={state.score}
@@ -225,6 +233,61 @@ export default function App() {
   )
 }
 
+// today's daily challenge: same level for everyone, streak for playing it every day
+function DailyCard({ dispatch }: { dispatch: React.Dispatch<GameAction> }) {
+  const isMobile = useIsMobile()
+  const levelId = getDailyLevelId(LEVELS)
+  const level   = LEVELS.find(l => l.id === levelId)
+  if (!level) return null
+
+  const done   = isDailyDone()
+  const streak = getDailyStreak()
+  const accent = DIFFICULTY_COLORS[level.difficulty]
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2, duration: 0.4 }}
+      style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+        flexWrap: isMobile ? 'wrap' : 'nowrap',
+        marginBottom: isMobile ? 20 : 28, padding: isMobile ? '14px 14px' : '16px 20px', borderRadius: 14,
+        background: 'linear-gradient(135deg, rgba(124,106,247,0.14), rgba(244,114,182,0.08))',
+        border: '1px solid #2a2450',
+      }}
+    >
+      <div style={{ minWidth: 0 }}>
+        <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#a78bfa', marginBottom: 4 }}>
+          Daily challenge
+        </div>
+        <div style={{ fontSize: 15, fontWeight: 700, color: '#f0f0f8', marginBottom: 3 }}>
+          Level {level.id} · {level.title}
+        </div>
+        <div style={{ fontSize: 12, color: '#6a6a7e' }}>
+          <span style={{ color: accent, fontWeight: 700, textTransform: 'uppercase', fontSize: 10, letterSpacing: '0.05em' }}>
+            {level.difficulty}
+          </span>
+          {' · '}
+          {done ? 'Done for today ✓' : 'New one every day'}
+          {streak > 0 && <span style={{ color: '#fbbf24', fontWeight: 600 }}> · 🔥 {streak} day streak</span>}
+        </div>
+      </div>
+      <button
+        onClick={() => dispatch({ type: 'START_LEVEL', levelId: level.id })}
+        style={{
+          flexShrink: 0, padding: '10px 20px', borderRadius: 999, fontSize: 13, fontWeight: 600,
+          fontFamily: 'inherit', cursor: 'pointer', color: done ? '#c4b8ff' : '#ffffff',
+          border: done ? '1px solid rgba(124,106,247,0.4)' : 'none',
+          background: done ? 'transparent' : 'linear-gradient(135deg, #7c6af7, #6355d6)',
+          boxShadow: done ? 'none' : '0 4px 18px rgba(124,106,247,0.3)',
+          ...(isMobile ? { width: '100%' } : {}),
+        }}
+      >
+        {done ? 'Play again' : "Play today's challenge →"}
+      </button>
+    </motion.div>
+  )
+}
+
 function ContinueButton({ dispatch }: { dispatch: React.Dispatch<GameAction> }) {
   const hasProgress = LEVELS.some(l => isLevelCompleted(l.id))
   const next = LEVELS.find(l => !isLevelCompleted(l.id))
@@ -247,19 +310,66 @@ function ContinueButton({ dispatch }: { dispatch: React.Dispatch<GameAction> }) 
   )
 }
 
-type DifficultyFilter = 'all' | 'easy' | 'medium' | 'hard'
+type DifficultyFilter = 'all' | 'easy' | 'medium' | 'hard' | 'expert'
 
 const DIFFICULTY_FILTERS: { value: DifficultyFilter; label: string }[] = [
   { value: 'all',    label: 'All' },
   { value: 'easy',   label: 'Easy' },
   { value: 'medium', label: 'Medium' },
   { value: 'hard',   label: 'Hard' },
+  { value: 'expert', label: 'Expert' },
 ]
 
 function LevelGrid({ dispatch }: { dispatch: React.Dispatch<GameAction> }) {
   const isMobile = useIsMobile()
   const [query, setQuery]         = useState('')
   const [difficulty, setDifficulty] = useState<DifficultyFilter>('all')
+  const gridRef   = useRef<HTMLDivElement>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
+
+  // press "/" anywhere on this screen to jump to the search box
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return
+      const el = e.target as HTMLElement | null
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return
+      e.preventDefault()
+      searchRef.current?.focus()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  // arrow keys / Home / End move focus between level cards; Enter or Space opens one
+  const handleGridKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return
+    const grid = gridRef.current
+    if (!grid) return
+    const cards = Array.from(grid.querySelectorAll<HTMLButtonElement>('[data-level-card]'))
+    const current = cards.indexOf(document.activeElement as HTMLButtonElement)
+    if (current === -1) return
+
+    // how many cards sit on the first row = number of columns right now
+    const firstTop = cards[0].offsetTop
+    let cols = 0
+    for (const card of cards) {
+      if (card.offsetTop !== firstTop) break
+      cols++
+    }
+    cols = Math.max(1, cols)
+
+    let next = current
+    if (e.key === 'ArrowRight') next = Math.min(cards.length - 1, current + 1)
+    if (e.key === 'ArrowLeft')  next = Math.max(0, current - 1)
+    if (e.key === 'ArrowDown')  next = Math.min(cards.length - 1, current + cols)
+    if (e.key === 'ArrowUp')    next = Math.max(0, current - cols)
+    if (e.key === 'Home')       next = 0
+    if (e.key === 'End')        next = cards.length - 1
+
+    e.preventDefault()
+    cards[next].focus()
+    cards[next].scrollIntoView({ block: 'nearest' })
+  }
 
   const filtered = LEVELS.filter(level => {
     const matchesQuery = level.title.toLowerCase().includes(query.trim().toLowerCase())
@@ -275,11 +385,12 @@ function LevelGrid({ dispatch }: { dispatch: React.Dispatch<GameAction> }) {
         : { display: 'flex', gap: 12, marginBottom: 28 }}>
         <div style={{ position: 'relative', flex: 1, ...(isMobile ? {} : { maxWidth: 280 }) }}>
           <input
+            ref={searchRef}
             type="text"
             value={query}
             onChange={e => setQuery(e.target.value)}
-            placeholder="Search levels…"
-            aria-label="Search levels by name"
+            placeholder={isMobile ? 'Search levels…' : 'Search levels…  ( / )'}
+            aria-label="Search levels by name. Press slash to focus."
             style={{
               width: '100%', boxSizing: 'border-box',
               background: '#12121c', border: '1px solid #1e1e2c', borderRadius: 10,
@@ -324,13 +435,19 @@ function LevelGrid({ dispatch }: { dispatch: React.Dispatch<GameAction> }) {
         </div>
       ) : (
         // .grid — literal copy: display:grid; grid-template-columns:repeat(4,1fr); gap:14px
-        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(4, 1fr)', gap: isMobile ? 10 : 14 }}>
+        <div
+          ref={gridRef}
+          onKeyDown={handleGridKeyDown}
+          style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(4, 1fr)', gap: isMobile ? 10 : 14 }}
+        >
           {filtered.map((level, i) => {
             const completed = isLevelCompleted(level.id)
             const best = getPersonalBest(level.id)
             const accent = DIFFICULTY_COLORS[level.difficulty]
             return (
               <motion.button key={level.id}
+                data-level-card
+                aria-label={`Level ${level.id}: ${level.title}, ${level.difficulty}${completed ? ', completed' : ''}`}
                 initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}
                 whileHover={{ y: -2 }}
                 transition={{ delay: Math.min(i, 12) * 0.03 }}
