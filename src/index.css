@@ -43,3 +43,9 @@ body {
     font-size: 16px !important;
   }
 }
+
+/* visible focus ring for keyboard users only — mouse and touch clicks don't show it */
+button:focus-visible {
+  outline: 2px solid #a78bfa;
+  outline-offset: 2px;
+}
